@@ -179,10 +179,9 @@ export function makeValidatingLookup(): LookupFunction {
         for (const record of records) {
           if (isPrivateIp(record.address)) {
             callback(
-              Object.assign(
-                new Error("Blocked: hostname resolves to a private address"),
-                { code: "ECONNREFUSED" },
-              ),
+              Object.assign(new Error("Blocked: hostname resolves to a private address"), {
+                code: "ECONNREFUSED",
+              }),
               "",
               0,
             );
@@ -196,7 +195,7 @@ export function makeValidatingLookup(): LookupFunction {
         const wanted = family === "IPv6" ? 6 : family === "IPv4" ? 4 : undefined;
         const chosen =
           wanted !== undefined
-            ? records.find((record) => record.family === wanted) ?? records[0]
+            ? (records.find((record) => record.family === wanted) ?? records[0])
             : records[0];
         callback(null, chosen.address, chosen.family);
       })
@@ -221,18 +220,10 @@ interface RawResponse {
   tooLarge: boolean;
 }
 
-function rawGet(
-  url: URL,
-  timeoutMs: number,
-  validating: boolean,
-): Promise<RawResponse> {
+function rawGet(url: URL, timeoutMs: number, validating: boolean): Promise<RawResponse> {
   return new Promise((resolve, reject) => {
     const hostname = url.hostname.replace(/^\[|\]$/g, "");
-    const port = url.port
-      ? Number(url.port)
-      : url.protocol === "https:"
-        ? 443
-        : 80;
+    const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
 
     // https.RequestOptions is a superset of http.RequestOptions (it adds the
     // TLS `servername`/`lookup` fields), so one typed object works for both.
@@ -260,43 +251,42 @@ function rawGet(
         : (opts, cb) => http.request(opts, cb);
 
     const req = requestFn(options, (res) => {
-        const chunks: Buffer[] = [];
-        let total = 0;
-        let tooLarge = false;
-        const status = res.statusCode ?? 0;
-        const location = res.headers.location;
-        const contentType = res.headers["content-type"] ?? "";
-        const contentLength = Number(res.headers["content-length"] ?? "0");
+      const chunks: Buffer[] = [];
+      let total = 0;
+      let tooLarge = false;
+      const status = res.statusCode ?? 0;
+      const location = res.headers.location;
+      const contentType = res.headers["content-type"] ?? "";
+      const contentLength = Number(res.headers["content-length"] ?? "0");
 
-        const isRedirect = status >= 300 && status < 400;
-        if (isRedirect) {
-          res.resume();
-          resolve({ status, location, contentType, contentLength, body: Buffer.alloc(0), tooLarge });
+      const isRedirect = status >= 300 && status < 400;
+      if (isRedirect) {
+        res.resume();
+        resolve({ status, location, contentType, contentLength, body: Buffer.alloc(0), tooLarge });
+        return;
+      }
+
+      res.on("data", (chunk: Buffer) => {
+        total += chunk.length;
+        if (total > MAX_HTML_BYTES) {
+          tooLarge = true;
+          req.destroy();
+          resolve({
+            status,
+            contentType,
+            contentLength,
+            body: Buffer.concat(chunks),
+            tooLarge,
+          });
           return;
         }
-
-        res.on("data", (chunk: Buffer) => {
-          total += chunk.length;
-          if (total > MAX_HTML_BYTES) {
-            tooLarge = true;
-            req.destroy();
-            resolve({
-              status,
-              contentType,
-              contentLength,
-              body: Buffer.concat(chunks),
-              tooLarge,
-            });
-            return;
-          }
-          chunks.push(chunk);
-        });
-        res.on("end", () => {
-          resolve({ status, contentType, contentLength, body: Buffer.concat(chunks), tooLarge });
-        });
-        res.on("error", reject);
-      },
-    );
+        chunks.push(chunk);
+      });
+      res.on("end", () => {
+        resolve({ status, contentType, contentLength, body: Buffer.concat(chunks), tooLarge });
+      });
+      res.on("error", reject);
+    });
 
     req.on("timeout", () => {
       req.destroy(Object.assign(new Error("ETIMEDOUT"), { code: "ETIMEDOUT" }));
@@ -329,11 +319,7 @@ export async function fetchPublicPage(input: string): Promise<FetchedPage> {
         // resolved to a private/reserved address between check and connect.
         throw new BadRequestException("URL trỏ tới mạng nội bộ và bị chặn");
       }
-      if (
-        code === "ETIMEDOUT" ||
-        name === "TimeoutError" ||
-        name === "AbortError"
-      ) {
+      if (code === "ETIMEDOUT" || name === "TimeoutError" || name === "AbortError") {
         throw new BadRequestException("Hết thời gian tải trang");
       }
       if (code === "ENOTFOUND") {
@@ -443,8 +429,7 @@ export function parseHtmlSnapshot(html: string, baseUrl: string): HtmlSnapshot {
     cleanText(cleaned.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "") ||
     metaContent(cleaned, "og:title") ||
     "";
-  const description =
-    metaContent(cleaned, "description") || metaContent(cleaned, "og:description");
+  const description = metaContent(cleaned, "description") || metaContent(cleaned, "og:description");
 
   const headings: string[] = [];
   for (const match of cleaned.matchAll(/<(h[1-3])\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
@@ -457,9 +442,7 @@ export function parseHtmlSnapshot(html: string, baseUrl: string): HtmlSnapshot {
   const buttons = extractTagText(cleaned, "button", 8);
 
   const links: Array<{ label: string; href: string }> = [];
-  for (const match of cleaned.matchAll(
-    /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
-  )) {
+  for (const match of cleaned.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
     const label = cleanText(match[2]);
     const href = match[1].trim();
     if (!label || href.startsWith("#") || /^(javascript|mailto|tel|data):/i.test(href)) {
@@ -505,11 +488,7 @@ export function parseHtmlSnapshot(html: string, baseUrl: string): HtmlSnapshot {
 
 // --- Deterministic mockup builder -----------------------------------------
 
-export function heuristicUrlToUi(
-  snapshot: HtmlSnapshot,
-  url: string,
-  prompt?: string,
-): UiDocument {
+export function heuristicUrlToUi(snapshot: HtmlSnapshot, url: string, prompt?: string): UiDocument {
   const parsed = new URL(url);
   const host = parsed.hostname.replace(/^www\./, "");
   const title = (snapshot.title || host).slice(0, 80);
@@ -524,11 +503,7 @@ export function heuristicUrlToUi(
 
   const navbar = makeNode("layout.navbar", { title }, { padding: "0 24px" }, [
     ...navLinks.map((link) =>
-      makeNode(
-        "basic.text",
-        { text: link.label, variant: "label" },
-        { color: "#475569" },
-      ),
+      makeNode("basic.text", { text: link.label, variant: "label" }, { color: "#475569" }),
     ),
   ]);
 
@@ -564,9 +539,7 @@ export function heuristicUrlToUi(
         sectionHeadings.map((heading, index) =>
           makeNode("formal.card", { title: heading }, undefined, [
             makeNode("basic.text", {
-              text:
-                snapshot.paragraphs[index] ??
-                "Nội dung phần này được giữ nguyên từ trang gốc.",
+              text: snapshot.paragraphs[index] ?? "Nội dung phần này được giữ nguyên từ trang gốc.",
             }),
           ]),
         ),

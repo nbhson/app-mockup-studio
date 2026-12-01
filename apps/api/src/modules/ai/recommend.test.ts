@@ -28,9 +28,7 @@ function makeDoc(children: UiNode[], name = "Dashboard"): UiDocument {
 
 describe("heuristicRecommendations", () => {
   it("recommends a form flow when the goal is to sign up", () => {
-    const doc = makeDoc([
-      { id: "header", type: "dashboard.header", props: { title: "Welcome" } },
-    ]);
+    const doc = makeDoc([{ id: "header", type: "dashboard.header", props: { title: "Welcome" } }]);
 
     const result = heuristicRecommendations(doc, "Tạo form đăng ký tài khoản");
 
@@ -43,9 +41,7 @@ describe("heuristicRecommendations", () => {
   });
 
   it("suggests data components for a dashboard without them", () => {
-    const doc = makeDoc([
-      { id: "header", type: "dashboard.header", props: { title: "Overview" } },
-    ]);
+    const doc = makeDoc([{ id: "header", type: "dashboard.header", props: { title: "Overview" } }]);
 
     const types = heuristicRecommendations(doc).suggestions.map((s) => s.type);
     expect(types).toContain("dashboard.stats");

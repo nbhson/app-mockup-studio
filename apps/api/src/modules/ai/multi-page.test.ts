@@ -33,12 +33,8 @@ describe("heuristicMultiPage", () => {
   });
 
   it("clamps the page count to the supported 2–5 range", () => {
-    expect(
-      heuristicMultiPage({ prompt: "Dashboard", pageCount: 1 }).pages,
-    ).toHaveLength(2);
-    expect(
-      heuristicMultiPage({ prompt: "Dashboard", pageCount: 9 }).pages,
-    ).toHaveLength(5);
+    expect(heuristicMultiPage({ prompt: "Dashboard", pageCount: 1 }).pages).toHaveLength(2);
+    expect(heuristicMultiPage({ prompt: "Dashboard", pageCount: 9 }).pages).toHaveLength(5);
   });
 
   it("links every page through the shared navbar labels", () => {

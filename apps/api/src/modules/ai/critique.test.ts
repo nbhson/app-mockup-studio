@@ -92,14 +92,10 @@ describe("heuristicCritique", () => {
     doc.root.styles = { padding: 24 };
 
     expect(
-      heuristicCritique(doc, "desktop").findings.some(
-        (finding) => finding.category === "contrast",
-      ),
+      heuristicCritique(doc, "desktop").findings.some((finding) => finding.category === "contrast"),
     ).toBe(false);
     expect(
-      heuristicCritique(doc, "mobile").findings.some(
-        (finding) => finding.category === "contrast",
-      ),
+      heuristicCritique(doc, "mobile").findings.some((finding) => finding.category === "contrast"),
     ).toBe(true);
   });
 

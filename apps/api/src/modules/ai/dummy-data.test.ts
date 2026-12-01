@@ -32,9 +32,7 @@ function makeDoc(children: UiNode[], name = "Sales dashboard"): UiDocument {
 
 describe("heuristicDummyData", () => {
   it("fills stats with parallel items/values arrays", () => {
-    const doc = makeDoc([
-      { id: "stats", type: "dashboard.stats", props: { items: ["Revenue"] } },
-    ]);
+    const doc = makeDoc([{ id: "stats", type: "dashboard.stats", props: { items: ["Revenue"] } }]);
 
     const result = heuristicDummyData(doc);
     expect(result.source).toBe("heuristic");
@@ -208,10 +206,7 @@ describe("sanitizeDummyProps", () => {
   it("rejects table rows that do not match the header count", () => {
     const clean = sanitizeDummyProps("dashboard.table", {
       headers: ["Name", "Email"],
-      rows: [
-        ["An", "an@example.com"],
-        ["Only one column"],
-      ],
+      rows: [["An", "an@example.com"], ["Only one column"]],
     }) as { rows: string[][] };
 
     expect(clean.rows).toHaveLength(1);

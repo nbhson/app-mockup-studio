@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  knownComponentTypes,
-  walkTree,
-  type UiNode,
-} from "@ai-mockup-studio/ui-schema";
+import { knownComponentTypes, walkTree, type UiNode } from "@ai-mockup-studio/ui-schema";
 import { uiDocumentSchema } from "@ai-mockup-studio/validators";
 import { heuristicImageToUi, readImageSize } from "./image-to-ui";
 
@@ -26,10 +22,27 @@ describe("readImageSize", () => {
 
   it("reads JPEG dimensions from the start-of-frame marker", () => {
     const jpeg = Buffer.from([
-      0xff, 0xd8, // SOI
-      0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, // APP0 (length 4)
-      0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x64, 0x00, 0xc8, // SOF0, 100×200
-      0x00, 0x00, 0x00, 0x00, // padding
+      0xff,
+      0xd8, // SOI
+      0xff,
+      0xe0,
+      0x00,
+      0x04,
+      0x00,
+      0x00, // APP0 (length 4)
+      0xff,
+      0xc0,
+      0x00,
+      0x11,
+      0x08,
+      0x00,
+      0x64,
+      0x00,
+      0xc8, // SOF0, 100×200
+      0x00,
+      0x00,
+      0x00,
+      0x00, // padding
     ]);
     expect(readImageSize(jpeg, "image/jpeg")).toEqual({ width: 200, height: 100 });
   });

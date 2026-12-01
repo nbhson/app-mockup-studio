@@ -77,6 +77,26 @@ export interface AiChatResult {
 }
 
 /**
+ * Live callbacks for streamed calls (plan/15). The orchestrator forwards
+ * provider deltas straight to the SSE writer; nothing here may throw, so
+ * implementations must swallow their own write errors (dead socket etc.).
+ */
+export interface AiStreamCallbacks {
+  /** Reasoning/thinking token batch, as produced by the model. */
+  onThinking?(text: string): void;
+  /** Answer-text batch (the JSON being written, not yet validated). */
+  onDelta?(text: string): void;
+}
+
+/** Thrown when the *caller* cancels a streamed call. Never retried. */
+export class AiAbortedError extends Error {
+  constructor() {
+    super("AI stream aborted by client");
+    this.name = "AbortError";
+  }
+}
+
+/**
  * The single interface every provider adapter implements. The AI Orchestrator
  * (in the api app) depends on this — never on OpenAI/Anthropic directly.
  */
@@ -84,6 +104,18 @@ export interface AIProviderService {
   readonly config: AIProviderConfig;
   /** Returns the resolved model id (config default or explicit request). */
   chat(messages: AiRequestMessage[], opts?: AiChatOptions): Promise<AiChatResult>;
+  /**
+   * Optional streaming variant (plan/15). When present, the orchestrator may
+   * call it instead of `chat()` and receive live `thinking`/`content` deltas.
+   * The promise resolves with the same `AiChatResult` a non-streaming call
+   * would return, so validation and retry logic stay identical. Providers
+   * that cannot stream simply omit this method.
+   */
+  chatStream?(
+    messages: AiRequestMessage[],
+    opts?: AiChatOptions,
+    events?: AiStreamCallbacks,
+  ): Promise<AiChatResult>;
   testConnection(): Promise<{ ok: boolean; message?: string }>;
 }
 
@@ -108,7 +140,8 @@ export class ModelRouter {
     const route = this.routes.find((r) => r.taskType === taskType);
     const available = new Set(this.provider.config.models.map((m) => m.id));
     if (route?.modelId && available.has(route.modelId)) return route.modelId;
-    if (route?.fallbackModelId && available.has(route.fallbackModelId)) return route.fallbackModelId;
+    if (route?.fallbackModelId && available.has(route.fallbackModelId))
+      return route.fallbackModelId;
     return this.provider.config.models[0]?.id ?? "";
   }
 

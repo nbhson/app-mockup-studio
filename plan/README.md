@@ -9,7 +9,7 @@
 ## Cách đọc bộ tài liệu
 
 - Đọc **README.md** (root) để nắm tầm nhìn chung.
-- Đọc tuần tự từ **01 → 14** để theo đúng logic mà hội thoại đề ra.
+- Đọc tuần tự từ **01 → 15** để theo đúng logic mà hội thoại đề ra.
 - Mỗi tài liệu chứa: nội dung gốc từ ChatGPT + **gợi ý phân tích / mở rộng** của tài liệu này (marked với các box "💡 Phân tích").
 - File **00** là transcript gốc tham khảo.
 
@@ -34,6 +34,7 @@
 | 12 | [12-implementation-roadmap.md](./12-implementation-roadmap.md) | Lộ trình triển khai 6 giai đoạn + **effort estimation + acceptance criteria** |
 | 13 | [13-decisions-to-make.md](./13-decisions-to-make.md) | 5 quyết định kiến trúc cần chốt |
 | 14 | [14-custom-ai-provider.md](./14-custom-ai-provider.md) | Custom provider (API key / Base URL / Model) chi tiết |
+| 15 | [15-ai-streaming.md](./15-ai-streaming.md) | Full streaming generate: thinking + content realtime qua SSE, panel UI |
 
 ---
 

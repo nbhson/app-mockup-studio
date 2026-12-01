@@ -187,10 +187,6 @@ describe("themeFromPalette", () => {
       ],
       theme,
     );
-    expect(roles.map((color) => color.role)).toEqual([
-      "background",
-      "foreground",
-      "primary",
-    ]);
+    expect(roles.map((color) => color.role)).toEqual(["background", "foreground", "primary"]);
   });
 });

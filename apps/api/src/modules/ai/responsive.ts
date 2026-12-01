@@ -265,9 +265,7 @@ function sanitizeStyleValue(key: string, value: unknown): unknown {
     return value === "row" || value === "column" ? value : undefined;
   }
   if (key === "flexWrap") {
-    return value === "nowrap" || value === "wrap" || value === "wrap-reverse"
-      ? value
-      : undefined;
+    return value === "nowrap" || value === "wrap" || value === "wrap-reverse" ? value : undefined;
   }
   if (key === "flexShrink" || key === "borderWidth" || key === "opacity") {
     return typeof value === "number" && Number.isFinite(value) ? value : undefined;

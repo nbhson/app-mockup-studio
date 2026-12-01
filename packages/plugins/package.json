@@ -1,6 +1,6 @@
 {
   "name": "@ai-mockup-studio/plugins",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Sandboxed plugin runtime + built-in plugin catalog (plan/07 4.10)",
   "license": "MIT",
   "type": "module",

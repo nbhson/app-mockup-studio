@@ -3,6 +3,8 @@
 //   user types a prompt → document is generated → user keeps chatting on the
 //   SAME session to refine (patch-based edits keep full context).
 // plan/06: canvas keeps working even if AI is offline — errors shown here.
+// plan/15: during generation the model's live thinking streams into a
+//   collapsible card so the 60–135 s wait is never a black box.
 import { computed, nextTick, ref, watch } from "vue";
 import { useDocumentStore } from "../../stores/document";
 import { useAiStore } from "../../stores/ai";
@@ -13,6 +15,8 @@ const ai = useAiStore();
 const draft = ref("");
 const showHistory = ref(false);
 const threadEl = ref<HTMLElement | null>(null);
+const thinkingOpen = ref(true);
+const thinkingEl = ref<HTMLElement | null>(null);
 
 const savedLabel = computed(() =>
   doc.lastSavedAt
@@ -23,9 +27,23 @@ const savedLabel = computed(() =>
     : "",
 );
 
+// Status line for the in-flight bubble, following the stream's progress.
+const generatingLabel = computed(() => {
+  if (doc.document) return "AI đang chỉnh sửa…";
+  if (ai.jsonPreview.length > 0) {
+    return `AI đang viết JSON… (${ai.jsonPreview.length.toLocaleString("vi-VN")} ký tự)`;
+  }
+  if (ai.thinkingText.length > 0) {
+    return ai.streamAttempt > 1
+      ? `AI đang suy nghĩ lại… (lần ${ai.streamAttempt})`
+      : "AI đang suy nghĩ…";
+  }
+  return "AI đang vẽ mockup…";
+});
+
 // Keep the newest message (or the typing indicator) in view while chatting.
 watch(
-  () => [ai.messages.length, ai.isGenerating],
+  () => [ai.messages.length, ai.isGenerating, ai.streamAttempt],
   async () => {
     await nextTick();
     threadEl.value?.scrollTo({
@@ -34,6 +52,18 @@ watch(
         ? "auto"
         : "smooth",
     });
+  },
+);
+
+// Follow the thinking stream with its own inner scroll (instant: tokens
+// arrive many times per second, smooth scrolling here would lag).
+watch(
+  () => ai.thinkingText,
+  async () => {
+    if (!thinkingOpen.value) return;
+    await nextTick();
+    const el = thinkingEl.value;
+    if (el) el.scrollTop = el.scrollHeight;
   },
 );
 
@@ -148,13 +178,38 @@ async function submit() {
         </span>
         {{ m.content }}
       </div>
+      <div
+        v-if="ai.isGenerating && ai.thinkingText"
+        class="msg-in max-w-[85%] rounded-lg bg-surface-hover px-3 py-2"
+      >
+        <button
+          type="button"
+          class="flex w-full items-center gap-1.5 text-xs font-medium text-ink-soft"
+          :aria-expanded="thinkingOpen"
+          aria-controls="ai-thinking-body"
+          @click="thinkingOpen = !thinkingOpen"
+        >
+          <span class="inline-block transition-transform" :class="thinkingOpen ? '' : '-rotate-90'" aria-hidden="true">▾</span>
+          🧠 Suy nghĩ của AI
+          <span class="ml-auto tabular-nums opacity-70">
+            {{ ai.thinkingText.length.toLocaleString("vi-VN") }} ký tự
+          </span>
+        </button>
+        <pre
+          v-show="thinkingOpen"
+          id="ai-thinking-body"
+          ref="thinkingEl"
+          class="mt-1.5 max-h-28 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-surface px-2 py-1.5 font-mono text-[11px] leading-relaxed text-ink-muted"
+          aria-live="off"
+        >{{ ai.thinkingText }}</pre>
+      </div>
       <div v-if="ai.isGenerating" class="msg-in flex w-fit items-center gap-2 rounded-lg bg-surface-hover px-3 py-2.5">
         <span class="flex items-center gap-1" aria-hidden="true">
           <span class="typing-dot" />
           <span class="typing-dot" />
           <span class="typing-dot" />
         </span>
-        <span class="text-xs text-ink-soft">{{ doc.document ? "AI đang chỉnh sửa…" : "AI đang vẽ mockup…" }}</span>
+        <span class="text-xs text-ink-soft">{{ generatingLabel }}</span>
       </div>
     </div>
 
@@ -167,6 +222,15 @@ async function submit() {
         :placeholder="doc.document ? 'Chỉnh sửa: ví dụ “đổi sidebar rộng 300px”…' : 'Nhập prompt để tạo mockup…'"
         :disabled="ai.isGenerating"
       />
+      <button
+        v-if="ai.isGenerating"
+        class="btn btn-ghost shrink-0"
+        type="button"
+        title="Dừng yêu cầu AI đang chạy"
+        @click="ai.stop()"
+      >
+        ⏹ Dừng
+      </button>
       <button
         class="btn btn-primary shrink-0"
         :disabled="ai.isGenerating || !draft.trim()"

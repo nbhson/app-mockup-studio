@@ -118,17 +118,14 @@ const LANDING_PAGES: PageBlueprint[] = [
     name: "Trang chủ",
     slug: "home",
     build: (ctx) =>
-      pageShell(
-        ctx,
-        [
-          hero(ctx.productName, `Giải pháp hiện đại cho ${ctx.productName.toLowerCase()}`),
-          featureGrid(3),
-          card("Vì sao chọn chúng tôi", [
-            text("Thiết kế nhất quán, hiệu năng cao và quy trình rõ ràng."),
-            button("Bắt đầu miễn phí"),
-          ]),
-        ],
-      ),
+      pageShell(ctx, [
+        hero(ctx.productName, `Giải pháp hiện đại cho ${ctx.productName.toLowerCase()}`),
+        featureGrid(3),
+        card("Vì sao chọn chúng tôi", [
+          text("Thiết kế nhất quán, hiệu năng cao và quy trình rõ ràng."),
+          button("Bắt đầu miễn phí"),
+        ]),
+      ]),
   },
   {
     name: "Tính năng",
@@ -143,10 +140,7 @@ const LANDING_PAGES: PageBlueprint[] = [
     name: "Bảng giá",
     slug: "pricing",
     build: (ctx) =>
-      pageShell(ctx, [
-        header("Bảng giá", "Chọn gói phù hợp với đội ngũ của bạn"),
-        pricingGrid(),
-      ]),
+      pageShell(ctx, [header("Bảng giá", "Chọn gói phù hợp với đội ngũ của bạn"), pricingGrid()]),
   },
   {
     name: "Liên hệ",
@@ -168,13 +162,9 @@ const LANDING_PAGES: PageBlueprint[] = [
     build: (ctx) =>
       pageShell(ctx, [
         header("Giới thiệu", `Câu chuyện của ${ctx.productName}`),
-        text(
-          "Chúng tôi xây dựng sản phẩm giúp đội ngũ thiết kế và phát triển làm việc nhanh hơn.",
-        ),
+        text("Chúng tôi xây dựng sản phẩm giúp đội ngũ thiết kế và phát triển làm việc nhanh hơn."),
         stats(),
-        card("Giá trị cốt lõi", [
-          text("Minh bạch, nhất quán và tập trung vào người dùng."),
-        ]),
+        card("Giá trị cốt lõi", [text("Minh bạch, nhất quán và tập trung vào người dùng.")]),
       ]),
   },
 ];
@@ -183,10 +173,7 @@ export function heuristicMultiPage(input: MultiPageInput): HeuristicMultiPageRes
   const prompt = input.prompt.trim();
   const pageCount = Math.max(2, Math.min(5, input.pageCount));
   const archetype = inferArchetype(prompt);
-  const blueprints = (archetype === "landing" ? LANDING_PAGES : APP_PAGES).slice(
-    0,
-    pageCount,
-  );
+  const blueprints = (archetype === "landing" ? LANDING_PAGES : APP_PAGES).slice(0, pageCount);
   const productName = inferProductName(prompt, archetype);
   const theme = { ...baseTheme() };
   const viewportMode = input.viewportMode ?? "desktop";
@@ -300,36 +287,24 @@ function navbar(ctx: BuildContext): UiNode {
 }
 
 function hero(title: string, subtitle: string): UiNode {
-  return makeNode(
-    "layout.container",
-    {},
-    { flexDirection: "column", gap: 12, padding: "32px 0" },
-    [
-      header(title, subtitle),
-      text("Thiết kế đẹp, tốc độ nhanh và dễ dàng mở rộng cho mọi đội ngũ."),
-      button("Bắt đầu ngay"),
-    ],
-  );
+  return makeNode("layout.container", {}, { flexDirection: "column", gap: 12, padding: "32px 0" }, [
+    header(title, subtitle),
+    text("Thiết kế đẹp, tốc độ nhanh và dễ dàng mở rộng cho mọi đội ngũ."),
+    button("Bắt đầu ngay"),
+  ]);
 }
 
 function featureGrid(count: number): UiNode {
-  const titles = [
-    "Nhanh chóng",
-    "Linh hoạt",
-    "Nhất quán",
-    "Bảo mật",
-    "Cộng tác",
-    "Mở rộng",
-  ];
+  const titles = ["Nhanh chóng", "Linh hoạt", "Nhất quán", "Bảo mật", "Cộng tác", "Mở rộng"];
   return makeNode(
     "layout.grid",
     { columns: count > 3 ? 3 : count, gap: 16 },
     { gap: 16 },
-    titles.slice(0, count).map((title) =>
-      card(title, [
-        text("Một khối nội dung ngắn gọn, dễ đọc và giữ đúng nhịp thiết kế."),
-      ]),
-    ),
+    titles
+      .slice(0, count)
+      .map((title) =>
+        card(title, [text("Một khối nội dung ngắn gọn, dễ đọc và giữ đúng nhịp thiết kế.")]),
+      ),
   );
 }
 
@@ -354,17 +329,12 @@ function pricingGrid(): UiNode {
 }
 
 function stats(): UiNode {
-  return makeNode(
-    "layout.grid",
-    { columns: 4, gap: 12 },
-    { gap: 12 },
-    [
-      makeNode("dashboard.stats", { items: ["Doanh thu"], values: ["$45,230"] }),
-      makeNode("dashboard.stats", { items: ["Khách hàng"], values: ["2,450"] }),
-      makeNode("dashboard.stats", { items: ["Đơn hàng"], values: ["1,820"] }),
-      makeNode("dashboard.stats", { items: ["Chuyển đổi"], values: ["4.2%"] }),
-    ],
-  );
+  return makeNode("layout.grid", { columns: 4, gap: 12 }, { gap: 12 }, [
+    makeNode("dashboard.stats", { items: ["Doanh thu"], values: ["$45,230"] }),
+    makeNode("dashboard.stats", { items: ["Khách hàng"], values: ["2,450"] }),
+    makeNode("dashboard.stats", { items: ["Đơn hàng"], values: ["1,820"] }),
+    makeNode("dashboard.stats", { items: ["Chuyển đổi"], values: ["4.2%"] }),
+  ]);
 }
 
 function activityTable(): UiNode {

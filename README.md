@@ -158,6 +158,8 @@ Runbook deploy production (env, migrate, systemd, Nginx, health, rollback):
 - [x] Component palette: tìm kiếm, nhóm theo loại, preview mini
 - [x] Design token editor: theme sáng/tối, màu, radius, font áp dụng toàn cục
 - [x] AI generate/edit + provider abstraction (mock + OpenAI-compatible)
+- [x] AI generate streaming (SSE): hiển thị "suy nghĩ" + preview JSON real-time trong lúc
+  chờ model (60–135 s), nút Dừng hủy đúng request đang chạy, tự fallback endpoint JSON cũ
 - [x] Accessibility analysis (WCAG AA): contrast, alt/label, font size, tap target + auto-fix
 - [x] AI design critique: điểm 0–100 + phát hiện theo hierarchy/spacing/contrast/token,
   áp dụng gợi ý một click; fallback heuristic khi chưa cấu hình model

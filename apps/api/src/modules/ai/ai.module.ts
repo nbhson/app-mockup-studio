@@ -5,10 +5,7 @@ import { AiService } from "./ai.service";
 import { OpenAIProviderService } from "./providers/openai.provider";
 import { MockProviderService } from "./providers/mock.provider";
 import { AiRateLimitGuard } from "../../common/rate-limit.guard";
-import {
-  REDIS_RATE_LIMIT_STORE,
-  createRateLimitStore,
-} from "../../common/redis-rate-limit.store";
+import { REDIS_RATE_LIMIT_STORE, createRateLimitStore } from "../../common/redis-rate-limit.store";
 
 @Module({
   imports: [ConfigModule],

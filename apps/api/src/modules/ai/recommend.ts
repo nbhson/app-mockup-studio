@@ -29,10 +29,7 @@ interface IntentRule {
 
 /** Word-boundary matcher that also works with Vietnamese diacritics. */
 function intent(pattern: string): RegExp {
-  return new RegExp(
-    `(?<![\\p{L}\\p{N}_])(?:${pattern})(?![\\p{L}\\p{N}_])`,
-    "iu",
-  );
+  return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${pattern})(?![\\p{L}\\p{N}_])`, "iu");
 }
 
 const INTENT_RULES: IntentRule[] = [
@@ -144,9 +141,7 @@ export function heuristicRecommendations(
     }
   }
 
-  const wantsData = matched.some((rule) =>
-    ["stats", "chart", "table"].includes(rule.id),
-  );
+  const wantsData = matched.some((rule) => ["stats", "chart", "table"].includes(rule.id));
   const wantsForm = matched.some((rule) => rule.id === "form");
   const wantsList = matched.some((rule) => rule.id === "table");
   const wantsImage = matched.some((rule) => rule.id === "image");
@@ -167,49 +162,22 @@ export function heuristicRecommendations(
     );
   }
   if (wantsData && !existing.has("dashboard.chart")) {
-    add(
-      "dashboard.chart",
-      66,
-      "Thiếu biểu đồ để thể hiện xu hướng của dữ liệu đang có.",
-    );
+    add("dashboard.chart", 66, "Thiếu biểu đồ để thể hiện xu hướng của dữ liệu đang có.");
   }
   if (wantsList && !existing.has("dashboard.table")) {
-    add(
-      "dashboard.table",
-      72,
-      "Danh sách nhiều bản ghi nên được trình bày bằng bảng để dễ quét.",
-    );
+    add("dashboard.table", 72, "Danh sách nhiều bản ghi nên được trình bày bằng bảng để dễ quét.");
   }
   if (wantsForm && !existing.has("formal.form")) {
-    add(
-      "formal.form",
-      84,
-      "Mục tiêu có luồng nhập liệu nhưng trang chưa có form.",
-    );
+    add("formal.form", 84, "Mục tiêu có luồng nhập liệu nhưng trang chưa có form.");
   }
   if (wantsForm && !existing.has("basic.input")) {
-    add(
-      "basic.input",
-      68,
-      "Form cần trường nhập để người dùng điền thông tin.",
-    );
+    add("basic.input", 68, "Form cần trường nhập để người dùng điền thông tin.");
   }
-  if (
-    (wantsForm || matched.some((rule) => rule.id === "card")) &&
-    !existing.has("basic.button")
-  ) {
-    add(
-      "basic.button",
-      54,
-      "Cần nút hành động để hoàn tất luồng người dùng.",
-    );
+  if ((wantsForm || matched.some((rule) => rule.id === "card")) && !existing.has("basic.button")) {
+    add("basic.button", 54, "Cần nút hành động để hoàn tất luồng người dùng.");
   }
   if (wantsImage && !existing.has("basic.image")) {
-    add(
-      "basic.image",
-      64,
-      "Nội dung trực quan sẽ rõ hơn khi có ảnh/banner minh họa.",
-    );
+    add("basic.image", 64, "Nội dung trực quan sẽ rõ hơn khi có ảnh/banner minh họa.");
   }
 
   // --- Generic fallback when nothing matched ------------------------------
@@ -231,10 +199,7 @@ export function heuristicRecommendations(
         label: definition?.label ?? type,
         category: definition?.category ?? "basic",
         reason: entry.reason,
-        score: Math.max(
-          10,
-          Math.min(100, existing.has(type) ? entry.score - 25 : entry.score),
-        ),
+        score: Math.max(10, Math.min(100, existing.has(type) ? entry.score - 25 : entry.score)),
       };
     })
     .sort((a, b) => b.score - a.score)

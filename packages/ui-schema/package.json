@@ -1,6 +1,6 @@
 {
   "name": "@ai-mockup-studio/ui-schema",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "UI Schema definitions — the heart of AI Mockup Studio",
   "license": "MIT",
   "type": "module",

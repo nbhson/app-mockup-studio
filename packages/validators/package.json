@@ -1,6 +1,6 @@
 {
   "name": "@ai-mockup-studio/validators",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zod schemas \u2014 runtime validation for UI schema, patches and API bodies",
   "license": "MIT",
   "type": "module",

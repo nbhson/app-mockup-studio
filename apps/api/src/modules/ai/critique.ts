@@ -93,12 +93,10 @@ export function heuristicCritique(
       typeof element.styles.backgroundColor === "string"
         ? element.styles.backgroundColor
         : inheritedBackground;
-    const color =
-      typeof element.styles.color === "string" ? element.styles.color : inheritedColor;
+    const color = typeof element.styles.color === "string" ? element.styles.color : inheritedColor;
 
     // --- Contrast ----------------------------------------------------------
-    const fontSize =
-      numericStyle(explicit.fontSize) ?? numericStyle(element.styles.fontSize) ?? 16;
+    const fontSize = numericStyle(explicit.fontSize) ?? numericStyle(element.styles.fontSize) ?? 16;
     const fontWeight = numericStyle(element.styles.fontWeight) ?? 400;
     if (hasText(element) && fontSize >= 20 && fontWeight >= 600) {
       prominentHeading = true;
@@ -171,10 +169,7 @@ export function heuristicCritique(
         });
       }
     }
-    if (
-      typeof explicit.fontFamily === "string" &&
-      explicit.fontFamily !== doc.theme.fontFamily
-    ) {
+    if (typeof explicit.fontFamily === "string" && explicit.fontFamily !== doc.theme.fontFamily) {
       findings.push({
         id: `font-family:${node.id}`,
         category: "consistency",
@@ -300,7 +295,8 @@ export function heuristicCritique(
       severity: "low",
       title: "Bảng màu phân tán",
       detail: `Có ${offPaletteColors.size} màu nằm ngoài theme token.`,
-      suggestion: "Đưa các màu phụ về token hoặc thêm chúng vào design system một cách có chủ đích.",
+      suggestion:
+        "Đưa các màu phụ về token hoặc thêm chúng vào design system một cách có chủ đích.",
       nodeId: doc.root.id,
     });
   }
@@ -312,7 +308,8 @@ export function heuristicCritique(
       severity: "low",
       title: "Cấu trúc lồng quá sâu",
       detail: `Cây component sâu ${maxDepth} cấp; càng sâu càng khó bảo trì và dễ vỡ layout responsive.`,
-      suggestion: "Tách các khối lớn thành component/section riêng và giảm nesting không cần thiết.",
+      suggestion:
+        "Tách các khối lớn thành component/section riêng và giảm nesting không cần thiết.",
       nodeId: doc.root.id,
     });
   }

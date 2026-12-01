@@ -9,14 +9,20 @@ import {
 import type { UiPatch } from "@ai-mockup-studio/ui-schema";
 import type { UiDocument } from "@ai-mockup-studio/ui-schema";
 import { AiService, validatePatchTargets } from "./ai.service";
+import { AiAbortedError } from "@ai-mockup-studio/ai-core";
 import { blankDocument } from "../pages/pages.service";
 
 const SECRET = "sk-LEAKED-KEY-1234567890";
 
-function makeService(configured: boolean, chat?: ReturnType<typeof vi.fn>) {
+function makeService(
+  configured: boolean,
+  chat?: ReturnType<typeof vi.fn>,
+  chatStream?: ReturnType<typeof vi.fn>,
+) {
   const openAI = {
     isConfigured: configured,
     chat: chat ?? vi.fn(async () => ({ text: "[]", model: "m" })),
+    ...(chatStream ? { chatStream } : {}),
   };
   const metrics = { recordAi: vi.fn() };
   const service = new AiService(openAI as never, metrics as never);
@@ -228,10 +234,7 @@ describe("AiService retry loop — repair instead of resend", () => {
 
     // A cut-off document must never be retried as if the model were merely
     // wrong: the answer gets more room and is asked to shrink itself.
-    const budgets = Array.from(
-      { length: 3 },
-      (_, i) => optionsOf(chat, i).maxTokens as number,
-    );
+    const budgets = Array.from({ length: 3 }, (_, i) => optionsOf(chat, i).maxTokens as number);
     expect(budgets).toHaveLength(3);
     expect(budgets[1]).toBe(budgets[0] * 2);
     // The escalation is capped by AI_MAX_OUTPUT_TOKENS so one bad request
@@ -380,5 +383,136 @@ describe("AI prompts — one UiDocument contract for every caller", () => {
         themeName: "neutral",
       }),
     ).toMatch(/MINIFIED JSON/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Streaming generation (plan/15). The hooks below are what the controller
+// forwards straight into the SSE frames, so their ORDER and isolation across
+// retries is the contract the browser UI depends on.
+// ---------------------------------------------------------------------------
+
+describe("AiService.generate — streaming hooks", () => {
+  it("streams thinking then content deltas for the attempt that validates", async () => {
+    const thinking: string[] = [];
+    const deltas: string[] = [];
+    const onRetry = vi.fn();
+    const chatStream = vi.fn(
+      async (
+        _messages: unknown,
+        _opts: unknown,
+        events: { onThinking: (t: string) => void; onDelta: (t: string) => void },
+      ) => {
+        events.onThinking("first the plan ");
+        events.onThinking("then the JSON");
+        events.onDelta('{"na');
+        events.onDelta(VALID_DOC.slice(5));
+        return { text: VALID_DOC, model: "m", finishReason: "stop" };
+      },
+    );
+    const chat = vi.fn();
+    const { service } = makeService(true, chat, chatStream);
+
+    const result = await service.generate({ prompt: "landing page" }, undefined, {
+      onThinking: (t) => thinking.push(t),
+      onDelta: (t) => deltas.push(t),
+      onRetry,
+    });
+
+    expect(chat).not.toHaveBeenCalled();
+    expect(thinking).toEqual(["first the plan ", "then the JSON"]);
+    expect(deltas).toEqual(['{"na', VALID_DOC.slice(5)]);
+    expect(onRetry).not.toHaveBeenCalled();
+    expect(result.document.name).toBe("Home");
+  });
+
+  it("emits onRetry before each repair attempt and keeps streaming fresh deltas", async () => {
+    const retries: Array<[number, string]> = [];
+    const thinking: string[] = [];
+    const chatStream = vi
+      .fn()
+      .mockImplementationOnce(
+        async (_m: unknown, _o: unknown, events: { onThinking: (t: string) => void }) => {
+          events.onThinking("bad attempt");
+          return { text: '{"nodes":[]}', model: "m", finishReason: "stop" };
+        },
+      )
+      .mockImplementationOnce(
+        async (
+          _m: unknown,
+          _o: unknown,
+          events: { onThinking: (t: string) => void; onDelta: (t: string) => void },
+        ) => {
+          events.onThinking("fixed attempt");
+          events.onDelta(VALID_DOC);
+          return { text: VALID_DOC, model: "m", finishReason: "stop" };
+        },
+      );
+    const { service } = makeService(true, undefined, chatStream);
+
+    const result = await service.generate({ prompt: "landing page" }, undefined, {
+      onThinking: (t) => thinking.push(t),
+      onDelta: () => undefined,
+      onRetry: (attempt, reason) => retries.push([attempt, reason]),
+    });
+
+    expect(chatStream).toHaveBeenCalledTimes(2);
+    expect(retries).toHaveLength(1);
+    expect(retries[0][0]).toBe(2);
+    expect(retries[0][1]).toMatch(/rejected|schema/i);
+    // Attempt-1 thinking is preserved for the user, not silently dropped.
+    expect(thinking).toEqual(["bad attempt", "fixed attempt"]);
+    expect(result.document.name).toBe("Home");
+  });
+
+  it("falls back to chat() when the provider has no chatStream (all other features)", async () => {
+    const chat = vi.fn(async () => ({ text: VALID_DOC, model: "m" }));
+    const { service } = makeService(true, chat);
+
+    const result = await service.generate({ prompt: "landing page" }, undefined, {
+      onThinking: () => undefined,
+    });
+
+    expect(chat).toHaveBeenCalledTimes(1);
+    expect(result.document.name).toBe("Home");
+  });
+
+  it("stops immediately on client abort — no retry, no fallback document", async () => {
+    const chatStream = vi.fn(async () => {
+      throw new AiAbortedError();
+    });
+    const chat = vi.fn();
+    const { service, metrics } = makeService(true, chat, chatStream);
+    const controller = new AbortController();
+
+    await expect(
+      service.generate(
+        { prompt: "landing page" },
+        undefined,
+        { onThinking: () => undefined },
+        controller.signal,
+      ),
+    ).rejects.toBeInstanceOf(AiAbortedError);
+
+    expect(chatStream).toHaveBeenCalledTimes(1);
+    expect(chat).not.toHaveBeenCalled();
+    // An abandoned call must not be recorded as a fallback outcome.
+    expect(metrics.recordAi).not.toHaveBeenCalled();
+  });
+
+  it("survives gateway persona pollution around the JSON (crown.ai regression)", async () => {
+    // crown.ai injects an Indonesian "MR.KING / DOKUMEN TEKNIS" persona on
+    // every request; occasionally the answer starts with that prose even in
+    // json_object mode. extractJson must cut to the outermost JSON value.
+    const polluted = `DOKUMEN TEKNIS\nBerikut dokumen Anda:\n${VALID_DOC}\nSelesai.`;
+    const chatStream = vi.fn(async () => ({ text: polluted, model: "m" }));
+    const { service } = makeService(true, undefined, chatStream);
+
+    const result = await service.generate({ prompt: "landing page" }, undefined, {
+      onThinking: () => undefined,
+    });
+
+    expect(result.document.name).toBe("Home");
+    expect(chatStream).toHaveBeenCalledTimes(1);
   });
 });

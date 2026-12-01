@@ -89,7 +89,9 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
 
 function rgbToHex(r: number, g: number, b: number): string {
   const channel = (value: number) =>
-    Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, "0");
+    Math.max(0, Math.min(255, Math.round(value)))
+      .toString(16)
+      .padStart(2, "0");
   return `#${channel(r)}${channel(g)}${channel(b)}`.toUpperCase();
 }
 
@@ -154,8 +156,7 @@ export function themeFromPalette(
     sorted.find((color) => color.role === "background")?.hex ??
     (mostCommon.share >= 0.4
       ? mostCommon.hex
-      : (sorted.find((color) => relativeLuminance(color.hex) > 0.55)?.hex ??
-        mostCommon.hex));
+      : (sorted.find((color) => relativeLuminance(color.hex) > 0.55)?.hex ?? mostCommon.hex));
 
   const backgroundLuminance = relativeLuminance(background);
   const foregroundCandidates = sorted.filter((color) => color.hex !== background);
@@ -175,8 +176,7 @@ export function themeFromPalette(
     sorted.find((color) => color.role === "primary")?.hex ??
     [...sorted]
       .filter((color) => color.hex !== background && color.hex !== foreground)
-      .sort((a, b) => saturation(b.hex) - saturation(a.hex) || b.share - a.share)[0]
-      ?.hex ??
+      .sort((a, b) => saturation(b.hex) - saturation(a.hex) || b.share - a.share)[0]?.hex ??
     "#2563EB";
 
   const mode = relativeLuminance(background) < 0.4 ? "dark" : "light";
@@ -323,10 +323,7 @@ export function extractPngPalette(data: Buffer): PaletteColor[] | null {
     }
   }
 
-  const buckets = new Map<
-    number,
-    { r: number; g: number; b: number; count: number }
-  >();
+  const buckets = new Map<number, { r: number; g: number; b: number; count: number }>();
   const step = Math.max(1, Math.floor(Math.sqrt((width * height) / 12000)));
   let samples = 0;
 
@@ -355,11 +352,7 @@ export function extractPngPalette(data: Buffer): PaletteColor[] | null {
     .sort((a, b) => b.count - a.count)
     .slice(0, 10)
     .map((bucket) => ({
-      hex: rgbToHex(
-        bucket.r / bucket.count,
-        bucket.g / bucket.count,
-        bucket.b / bucket.count,
-      ),
+      hex: rgbToHex(bucket.r / bucket.count, bucket.g / bucket.count, bucket.b / bucket.count),
       share: bucket.count / samples,
     }));
 }

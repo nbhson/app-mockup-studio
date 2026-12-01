@@ -197,8 +197,6 @@ describe("sanitizeResponsiveStyles", () => {
   });
 
   it("rejects invalid enum values", () => {
-    expect(
-      sanitizeResponsiveStyles({ flexDirection: "sideways", flexWrap: "reverse" }),
-    ).toBeNull();
+    expect(sanitizeResponsiveStyles({ flexDirection: "sideways", flexWrap: "reverse" })).toBeNull();
   });
 });

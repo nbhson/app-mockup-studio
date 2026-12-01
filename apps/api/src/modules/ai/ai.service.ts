@@ -1,6 +1,10 @@
 import { Injectable, BadRequestException, Logger } from "@nestjs/common";
 import { z } from "zod";
-import type { AiRequestMessage } from "@ai-mockup-studio/ai-core";
+import {
+  AiAbortedError,
+  type AiRequestMessage,
+  type AiStreamCallbacks,
+} from "@ai-mockup-studio/ai-core";
 import type {
   GenerateResult,
   AiEditResult,
@@ -92,22 +96,11 @@ import {
 } from "../../common/metrics.service";
 import { OpenAIProviderService } from "./providers/openai.provider";
 import { heuristicCritique } from "./critique";
-import {
-  collectDummyTargets,
-  heuristicDummyData,
-  sanitizeDummyProps,
-} from "./dummy-data";
-import {
-  heuristicResponsiveOptimization,
-  sanitizeResponsiveStyles,
-} from "./responsive";
+import { collectDummyTargets, heuristicDummyData, sanitizeDummyProps } from "./dummy-data";
+import { heuristicResponsiveOptimization, sanitizeResponsiveStyles } from "./responsive";
 import { heuristicRecommendations } from "./recommend";
 import { heuristicImageToUi, readImageSize } from "./image-to-ui";
-import {
-  fetchPublicPage,
-  heuristicUrlToUi,
-  parseHtmlSnapshot,
-} from "./url-to-ui";
+import { fetchPublicPage, heuristicUrlToUi, parseHtmlSnapshot } from "./url-to-ui";
 import {
   DEFAULT_PALETTE,
   extractPngPalette,
@@ -226,11 +219,7 @@ export class AiService {
    * schema diffs. We log the detail server-side but NEVER put `lastError` in a
    * client response — the user gets a stable Vietnamese message instead.
    */
-  private logAiError(
-    feature: string,
-    attempts: number,
-    lastError: string | null,
-  ): void {
+  private logAiError(feature: string, attempts: number, lastError: string | null): void {
     this.logger.warn(
       `AI "${feature}" failed after ${attempts} attempt(s): ${lastError ?? "unknown error"}`,
     );
@@ -269,6 +258,8 @@ export class AiService {
    * "ok" twice or forget to count it at all; failures are recorded by
    * `handleAiFailure` in the caller's catch block.
    */
+  /** Extra streaming hooks for one validated call (plan/15). When omitted,
+   *  `callValidated` behaves exactly as the non-streaming pipeline always did. */
   private async callValidated<T>(opts: {
     feature: string;
     kind: AiKind;
@@ -279,6 +270,12 @@ export class AiService {
     maxTokens?: number;
     temperature?: number;
     images?: string[];
+    /** Live deltas are forwarded to the provider when the caller supplies them. */
+    stream?: AiStreamCallbacks;
+    /** Notified before each *retry* attempt so the UI can show a separator. */
+    onRetry?: (attempt: number, reason: string) => void;
+    /** Client disconnect: the loop stops mid-call and never retries. */
+    signal?: AbortSignal;
   }): Promise<{ value: T; model: string; usage: AiUsage; attempts: number }> {
     const budgetMs = envPositiveInt("AI_BUDGET_MS", DEFAULT_AI_BUDGET_MS);
     const tokenCap = envPositiveInt("AI_MAX_OUTPUT_TOKENS", 20_000);
@@ -291,11 +288,21 @@ export class AiService {
     let previousText: string | null = null;
     let attempts = 0;
 
+    // Streaming is opportunistic: only generate() passes hooks, and only the
+    // OpenAI-compatible provider implements chatStream. Everything else keeps
+    // the original chat() path untouched, which is what the other 8 AI
+    // features use today.
+    const useStream = Boolean(opts.stream) && typeof this.openAI.chatStream === "function";
+
     for (let attempt = 0; attempt <= this.MAX_RETRIES; attempt += 1) {
       const remainingMs = budgetMs - (Date.now() - startedAt);
       if (attempt > 0 && remainingMs < 5_000) {
         lastError ??= "AI budget exhausted";
         break;
+      }
+      if (opts.signal?.aborted) throw new AiAbortedError();
+      if (attempt > 0) {
+        opts.onRetry?.(attempt + 1, repairNote ?? lastError ?? reason);
       }
       attempts += 1;
 
@@ -325,7 +332,7 @@ export class AiService {
       }
 
       try {
-        const result = await this.openAI.chat(messages, {
+        const callOpts = {
           jsonMode: true,
           maxTokens,
           temperature: opts.temperature,
@@ -334,7 +341,11 @@ export class AiService {
           // waiting, so the whole action lands inside AI_BUDGET_MS.
           timeoutMs: Math.max(5_000, remainingMs - 2_000),
           reasoningEffort: reasoningEffortFromEnv(),
-        });
+          ...(opts.signal ? { signal: opts.signal } : {}),
+        };
+        const result = useStream
+          ? await this.openAI.chatStream!(messages, callOpts, opts.stream)
+          : await this.openAI.chat(messages, callOpts);
         usage.promptTokens = (usage.promptTokens ?? 0) + (result.usage?.promptTokens ?? 0);
         usage.completionTokens =
           (usage.completionTokens ?? 0) + (result.usage?.completionTokens ?? 0);
@@ -352,15 +363,12 @@ export class AiService {
         }
 
         const value = opts.validate(result.text);
-        this.metrics.recordAi(
-          opts.kind,
-          "ok",
-          performance.now() - opts.started,
-          usage,
-          attempts,
-        );
+        this.metrics.recordAi(opts.kind, "ok", performance.now() - opts.started, usage, attempts);
         return { value, model: result.model, usage, attempts };
       } catch (e) {
+        // A client cancel must end the whole pipeline immediately: retrying
+        // a stream nobody is watching would burn provider budget for nothing.
+        if (e instanceof AiAbortedError || opts.signal?.aborted) throw e;
         const message = e instanceof Error ? e.message : String(e);
         lastError = message;
         reason = classifyAiFailure(message);
@@ -410,7 +418,20 @@ export class AiService {
     };
   }
 
-  async generate(body: GenerateRequestBody, viewportMode: string | undefined): Promise<GenerateResult> {
+  /**
+   * Text-to-UI pipeline. `stream`/`signal` are optional (plan/15): passing
+   * them switches the LLM calls to `chatStream` and forwards thinking/content
+   * deltas live; omitting them keeps the historical request/response path.
+   */
+  async generate(
+    body: GenerateRequestBody,
+    viewportMode: string | undefined,
+    stream?: AiStreamCallbacks & {
+      /** Fired before every *retry* so the UI can separate attempts. */
+      onRetry?(attempt: number, reason: string): void;
+    },
+    signal?: AbortSignal,
+  ): Promise<GenerateResult> {
     const started = performance.now();
     const parsed = generateRequestSchema.parse(body);
     if (!this.useRealLLM) {
@@ -444,6 +465,9 @@ export class AiService {
         system,
         user,
         maxTokens: MAX_TOKENS.generate,
+        stream,
+        onRetry: stream?.onRetry,
+        signal,
         validate: (text) =>
           parseWith(text, (value) => {
             const document = uiDocumentSchema.parse(value);
@@ -456,6 +480,7 @@ export class AiService {
         summary: `Đã tạo mockup từ yêu cầu của bạn. Bạn có thể tiếp tục nhắn để chỉnh sửa ngay trong hội thoại này.`,
       };
     } catch (e) {
+      if (e instanceof AiAbortedError || signal?.aborted) throw e;
       // After retries, fall back to a valid mock so the user is never stuck.
       const { attempts, hint } = this.handleAiFailure(
         "generate",
@@ -471,9 +496,7 @@ export class AiService {
     }
   }
 
-  async edit(
-    body: AiEditRequestBody,
-  ): Promise<AiEditResult> {
+  async edit(body: AiEditRequestBody): Promise<AiEditResult> {
     const started = performance.now();
     const parsed = aiEditRequestSchema.parse(body);
     if (!this.useRealLLM) {
@@ -567,8 +590,7 @@ export class AiService {
         user,
         maxTokens: MAX_TOKENS.critique,
         temperature: 0.3,
-        validate: (text) =>
-          parseWith(text, (value) => critiqueResponseSchema.parse(value)),
+        validate: (text) => parseWith(text, (value) => critiqueResponseSchema.parse(value)),
       });
       const validIds = new Set(collectIds(parsed.document.root));
       const findings: CritiqueFinding[] = value.findings.map((finding, index) => ({
@@ -578,8 +600,7 @@ export class AiService {
         title: finding.title,
         detail: finding.detail,
         suggestion: finding.suggestion,
-        nodeId:
-          finding.nodeId && validIds.has(finding.nodeId) ? finding.nodeId : null,
+        nodeId: finding.nodeId && validIds.has(finding.nodeId) ? finding.nodeId : null,
         fixStyles: sanitizeFixStyles(finding.fixStyles),
       }));
       return {
@@ -696,13 +717,7 @@ export class AiService {
         model,
       };
     } catch (e) {
-      const { attempts, hint } = this.handleAiFailure(
-        "dummy",
-        "dummy",
-        started,
-        e,
-        "fallback",
-      );
+      const { attempts, hint } = this.handleAiFailure("dummy", "dummy", started, e, "fallback");
       const fallback = heuristicDummyData(parsed.document, {
         nodeId,
         locale,
@@ -719,9 +734,7 @@ export class AiService {
    * AI responsive optimization (plan/07 3.8): propose safe tablet/mobile
    * overrides without touching desktop styles. Works offline.
    */
-  async optimizeResponsive(
-    body: ResponsiveOptimizeRequestBody,
-  ): Promise<ResponsiveOptimizeResult> {
+  async optimizeResponsive(body: ResponsiveOptimizeRequestBody): Promise<ResponsiveOptimizeResult> {
     const started = performance.now();
     const parsed = responsiveRequestSchema.parse(body);
     const breakpoints = parsed.breakpoints ?? ["tablet", "mobile"];
@@ -901,11 +914,7 @@ export class AiService {
   async imageToUi(body: ImageToUiRequestBody): Promise<ImageToUiResult> {
     const started = performance.now();
     const parsed = imageToUiRequestSchema.parse(body);
-    const data = validateAssetData(
-      parsed.imageBase64,
-      parsed.mimeType,
-      MAX_AI_IMAGE_BYTES,
-    );
+    const data = validateAssetData(parsed.imageBase64, parsed.mimeType, MAX_AI_IMAGE_BYTES);
     const size = readImageSize(data, parsed.mimeType) ?? { width: 1440, height: 900 };
     const image = {
       width: size.width,
@@ -934,8 +943,7 @@ export class AiService {
 
     const ratio = size.height > 0 ? size.width / size.height : 1.6;
     const viewport =
-      parsed.viewport ??
-      (ratio >= 1.35 ? "desktop" : ratio <= 0.85 ? "mobile" : "tablet");
+      parsed.viewport ?? (ratio >= 1.35 ? "desktop" : ratio <= 0.85 ? "mobile" : "tablet");
     const system = buildImageToUiSystemPrompt({
       availableTypes: knownComponentTypes,
       width: size.width,
@@ -973,13 +981,7 @@ export class AiService {
         image,
       };
     } catch (e) {
-      const { attempts, hint } = this.handleAiFailure(
-        "image",
-        "image",
-        started,
-        e,
-        "fallback",
-      );
+      const { attempts, hint } = this.handleAiFailure("image", "image", started, e, "fallback");
       return {
         document: buildFallback(),
         summary: `⚠️ AI không trả về mockup hợp lệ sau ${attempts} lần. ${hint} Đã dùng phân tích cục bộ từ ảnh.`,
@@ -1050,13 +1052,7 @@ export class AiService {
         site,
       };
     } catch (e) {
-      const { attempts, hint } = this.handleAiFailure(
-        "url",
-        "url",
-        started,
-        e,
-        "fallback",
-      );
+      const { attempts, hint } = this.handleAiFailure("url", "url", started, e, "fallback");
       return {
         document: buildFallback(),
         summary: `⚠️ AI không trả về mockup hợp lệ sau ${attempts} lần. ${hint} Đã dùng phân tích cục bộ từ HTML.`,
@@ -1072,16 +1068,10 @@ export class AiService {
    * and map it to theme tokens. PNGs are decoded locally; JPEG/WebP can use a
    * palette extracted by the web canvas. A vision model can refine the result.
    */
-  async designReference(
-    body: DesignReferenceRequestBody,
-  ): Promise<DesignReferenceResult> {
+  async designReference(body: DesignReferenceRequestBody): Promise<DesignReferenceResult> {
     const started = performance.now();
     const parsed = designReferenceRequestSchema.parse(body);
-    const data = validateAssetData(
-      parsed.imageBase64,
-      parsed.mimeType,
-      MAX_AI_IMAGE_BYTES,
-    );
+    const data = validateAssetData(parsed.imageBase64, parsed.mimeType, MAX_AI_IMAGE_BYTES);
 
     // A PNG whose IHDR claims unsafe dimensions would decompress into a huge
     // buffer; reject it up front with a clean 400 instead of falling back.
@@ -1093,9 +1083,7 @@ export class AiService {
 
     const clientPalette = parsed.palette ? paletteFromHexList(parsed.palette) : [];
     const localColors =
-      clientPalette.length > 0
-        ? clientPalette
-        : (extractPngPalette(data) ?? DEFAULT_PALETTE);
+      clientPalette.length > 0 ? clientPalette : (extractPngPalette(data) ?? DEFAULT_PALETTE);
     const localTheme = themeFromPalette(localColors);
     const localResult = (): DesignReferenceResult => ({
       palette: withThemeRoles(localColors, localTheme),
@@ -1149,13 +1137,7 @@ export class AiService {
         model,
       };
     } catch (e) {
-      const { attempts, hint } = this.handleAiFailure(
-        "design",
-        "design",
-        started,
-        e,
-        "fallback",
-      );
+      const { attempts, hint } = this.handleAiFailure("design", "design", started, e, "fallback");
       const fallback = localResult();
       return {
         ...fallback,
@@ -1234,13 +1216,7 @@ export class AiService {
         model,
       };
     } catch (e) {
-      const { attempts, hint } = this.handleAiFailure(
-        "multi",
-        "multi",
-        started,
-        e,
-        "fallback",
-      );
+      const { attempts, hint } = this.handleAiFailure("multi", "multi", started, e, "fallback");
       const fallback = buildFallback();
       return {
         ...fallback,
@@ -1334,7 +1310,7 @@ function extractJson(text: string): string {
 /** Ensure ids are unique; regenerate duplicates to avoid patch ambiguity. */
 function ensureIdsUnique(doc: UiDocument): void {
   const seen = new Set<string>();
-  const visit = (node: (typeof doc.root)) => {
+  const visit = (node: typeof doc.root) => {
     if (seen.has(node.id)) node.id = createId("node");
     seen.add(node.id);
     node.children?.forEach(visit);
@@ -1362,9 +1338,7 @@ const FORBIDDEN_CHANGE_ROOTS = new Set([
 
 /** True when any dotted `changes` key resolves to a forbidden root segment. */
 function hasForbiddenChangeKey(changes: Record<string, unknown>): boolean {
-  return Object.keys(changes).some((key) =>
-    FORBIDDEN_CHANGE_ROOTS.has(key.split(".")[0]),
-  );
+  return Object.keys(changes).some((key) => FORBIDDEN_CHANGE_ROOTS.has(key.split(".")[0]));
 }
 
 /**

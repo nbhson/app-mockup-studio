@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  knownComponentTypes,
-  walkTree,
-  type UiNode,
-} from "@ai-mockup-studio/ui-schema";
+import { knownComponentTypes, walkTree, type UiNode } from "@ai-mockup-studio/ui-schema";
 import { uiDocumentSchema } from "@ai-mockup-studio/validators";
 
 vi.mock("node:dns/promises", () => ({ lookup: vi.fn() }));
@@ -19,7 +15,7 @@ import {
 const mockedLookup = lookup as unknown as ReturnType<typeof vi.fn>;
 
 interface LookupResult {
-  err: (NodeJS.ErrnoException | null);
+  err: NodeJS.ErrnoException | null;
   address: string | { address: string; family: number }[];
   family?: number;
 }
@@ -32,10 +28,8 @@ function runValidatingLookup(
 ): Promise<LookupResult> {
   mockedLookup.mockResolvedValue(records);
   return new Promise((resolve) => {
-    makeValidatingLookup()(
-      hostname,
-      options as never,
-      (err, address, family) => resolve({ err, address, family }),
+    makeValidatingLookup()(hostname, options as never, (err, address, family) =>
+      resolve({ err, address, family }),
     );
   });
 }
@@ -168,9 +162,7 @@ describe("parseHtmlSnapshot", () => {
     expect(snapshot.description).toBe("Build faster");
     expect(snapshot.headings).toEqual(["Build faster", "Features"]);
     expect(snapshot.paragraphs[0]).toBe('Ship your next idea with "confidence".');
-    expect(snapshot.links).toEqual([
-      { label: "Features", href: "https://example.com/features" },
-    ]);
+    expect(snapshot.links).toEqual([{ label: "Features", href: "https://example.com/features" }]);
     expect(snapshot.images).toEqual(["https://example.com/hero.png"]);
     expect(snapshot.buttons).toEqual(["Get started"]);
   });

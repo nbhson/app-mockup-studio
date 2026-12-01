@@ -85,11 +85,7 @@ export function readImageSize(data: Buffer, mimeType: string): ImageDimensions |
     if (chunk === "VP8L" && data.length >= 25) {
       return {
         width: 1 + (((data[22] & 0x3f) << 8) | data[21]),
-        height:
-          1 +
-          (((data[24] & 0xf) << 10) |
-            (data[23] << 2) |
-            ((data[22] & 0xc0) >> 6)),
+        height: 1 + (((data[24] & 0xf) << 10) | (data[23] << 2) | ((data[22] & 0xc0) >> 6)),
       };
     }
   }
@@ -109,8 +105,7 @@ type Layout = "dashboard" | "landing" | "form" | "mobile";
 
 export function heuristicImageToUi(input: ImageToUiFallbackInput): UiDocument {
   const ratio = input.height > 0 ? input.width / input.height : 1.6;
-  const mode =
-    input.viewport ?? (ratio >= 1.35 ? "desktop" : ratio <= 0.85 ? "mobile" : "tablet");
+  const mode = input.viewport ?? (ratio >= 1.35 ? "desktop" : ratio <= 0.85 ? "mobile" : "tablet");
   const layout = inferLayout(input.prompt, mode);
   const root = buildLayout(layout, mode);
   const promptName = input.prompt?.trim().split("\n")[0]?.slice(0, 40);
@@ -119,9 +114,7 @@ export function heuristicImageToUi(input: ImageToUiFallbackInput): UiDocument {
     schemaVersion: SCHEMA_VERSION,
     id: createId("doc"),
     pageId: createId("page"),
-    name: promptName
-      ? `Mockup: ${promptName}`
-      : `Mockup từ ảnh ${input.width}×${input.height}`,
+    name: promptName ? `Mockup: ${promptName}` : `Mockup từ ảnh ${input.width}×${input.height}`,
     viewport: VIEWPORTS[mode],
     theme: baseTheme(),
     root,
@@ -137,9 +130,7 @@ function inferLayout(prompt: string | undefined, mode: keyof typeof VIEWPORTS): 
   ) {
     return "form";
   }
-  if (
-    /(landing|marketing|hero|giới thiệu|pricing|sản phẩm|product|bán hàng)/.test(text)
-  ) {
+  if (/(landing|marketing|hero|giới thiệu|pricing|sản phẩm|product|bán hàng)/.test(text)) {
     return "landing";
   }
   return mode === "mobile" ? "mobile" : "dashboard";
@@ -221,10 +212,10 @@ function buildLandingLayout(): UiNode {
             [
               container(
                 [
-                  text(
-                    "Everything you need to launch faster, in one focused workspace.",
-                    { fontSize: 16, color: "#475569" },
-                  ),
+                  text("Everything you need to launch faster, in one focused workspace.", {
+                    fontSize: 16,
+                    color: "#475569",
+                  }),
                   button("Get started"),
                 ],
                 { flexDirection: "column", gap: 16, flex: 1 },
@@ -235,15 +226,9 @@ function buildLandingLayout(): UiNode {
           ),
           container(
             [
-              card("Fast", [
-                text("Ship polished screens without starting from zero."),
-              ]),
-              card("Flexible", [
-                text("Every component stays editable in the canvas."),
-              ]),
-              card("Consistent", [
-                text("Shared tokens keep the whole page on brand."),
-              ]),
+              card("Fast", [text("Ship polished screens without starting from zero.")]),
+              card("Flexible", [text("Every component stays editable in the canvas.")]),
+              card("Consistent", [text("Shared tokens keep the whole page on brand.")]),
             ],
             { flexDirection: "row", gap: 16 },
             "layout.grid",
@@ -375,15 +360,10 @@ function table(headers: string[], rows: string[][]): UiNode {
 }
 
 function statsGrid(columns: number): UiNode {
-  return makeNode(
-    "layout.grid",
-    { columns, gap: 12 },
-    { gap: 12 },
-    [
-      makeNode("dashboard.stats", { items: ["Revenue"], values: ["$45,230"] }),
-      makeNode("dashboard.stats", { items: ["Customers"], values: ["2,450"] }),
-      makeNode("dashboard.stats", { items: ["Orders"], values: ["1,820"] }),
-      makeNode("dashboard.stats", { items: ["Conversion"], values: ["4.2%"] }),
-    ],
-  );
+  return makeNode("layout.grid", { columns, gap: 12 }, { gap: 12 }, [
+    makeNode("dashboard.stats", { items: ["Revenue"], values: ["$45,230"] }),
+    makeNode("dashboard.stats", { items: ["Customers"], values: ["2,450"] }),
+    makeNode("dashboard.stats", { items: ["Orders"], values: ["1,820"] }),
+    makeNode("dashboard.stats", { items: ["Conversion"], values: ["4.2%"] }),
+  ]);
 }

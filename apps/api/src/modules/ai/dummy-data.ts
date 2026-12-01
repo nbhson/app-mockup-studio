@@ -26,12 +26,7 @@ import type {
 } from "@ai-mockup-studio/shared-types";
 
 export type DummyDataTopic =
-  | "sales"
-  | "customers"
-  | "orders"
-  | "products"
-  | "marketing"
-  | "generic";
+  "sales" | "customers" | "orders" | "products" | "marketing" | "generic";
 
 /** Prop keys the dummy-data feature is allowed to fill, per component type. */
 export const DUMMY_DATA_PROPS: Record<string, string[]> = {
@@ -116,11 +111,7 @@ function shouldFillProp(node: UiNode, key: string, locale: DummyDataLocale): boo
   }
 }
 
-function isGenericText(
-  value: unknown,
-  locale: DummyDataLocale,
-  key: string,
-): boolean {
+function isGenericText(value: unknown, locale: DummyDataLocale, key: string): boolean {
   if (value === undefined || value === null) return true;
   if (typeof value !== "string") return false;
   const text = value.trim();
@@ -315,8 +306,7 @@ export function sanitizeDummyProps(
 
 function sanitizeValue(key: string, value: unknown): unknown {
   if (key === "kind") {
-    return typeof value === "string" &&
-      ["bar", "line", "area", "pie"].includes(value.trim())
+    return typeof value === "string" && ["bar", "line", "area", "pie"].includes(value.trim())
       ? value.trim()
       : undefined;
   }
@@ -337,9 +327,11 @@ function sanitizeValue(key: string, value: unknown): unknown {
       .slice(0, MAX_TABLE_ROWS)
       .map((row) =>
         Array.isArray(row)
-          ? row
-              .slice(0, MAX_ARRAY_ITEMS)
-              .map((cell) => String(cell ?? "").trim().slice(0, MAX_STRING_LENGTH))
+          ? row.slice(0, MAX_ARRAY_ITEMS).map((cell) =>
+              String(cell ?? "")
+                .trim()
+                .slice(0, MAX_STRING_LENGTH),
+            )
           : [],
       )
       .filter((row) => row.length > 0);
@@ -437,10 +429,7 @@ function chartTitle(topic: DummyDataTopic, locale: DummyDataLocale): string {
   return titles[topic][locale];
 }
 
-function headerCopy(
-  topic: DummyDataTopic,
-  locale: DummyDataLocale,
-): Record<string, unknown> {
+function headerCopy(topic: DummyDataTopic, locale: DummyDataLocale): Record<string, unknown> {
   const copy: Record<DummyDataTopic, { vi: [string, string]; en: [string, string] }> = {
     sales: {
       vi: ["Tổng quan bán hàng", "Doanh thu và đơn hàng trong 30 ngày gần nhất"],
@@ -543,16 +532,16 @@ function buttonCopy(topic: DummyDataTopic, locale: DummyDataLocale): string {
     customers: { vi: ["Thêm khách hàng", "Xem hồ sơ"], en: ["Add customer", "View profile"] },
     orders: { vi: ["Tạo đơn hàng", "Xử lý đơn"], en: ["Create order", "Process order"] },
     products: { vi: ["Thêm sản phẩm", "Cập nhật kho"], en: ["Add product", "Update stock"] },
-    marketing: { vi: ["Tạo chiến dịch", "Xem hiệu suất"], en: ["Create campaign", "View performance"] },
+    marketing: {
+      vi: ["Tạo chiến dịch", "Xem hiệu suất"],
+      en: ["Create campaign", "View performance"],
+    },
     generic: { vi: ["Xem chi tiết", "Tiếp tục"], en: ["View details", "Continue"] },
   };
   return pick(labels[topic][locale]);
 }
 
-function inputCopy(
-  topic: DummyDataTopic,
-  locale: DummyDataLocale,
-): Record<string, unknown> {
+function inputCopy(topic: DummyDataTopic, locale: DummyDataLocale): Record<string, unknown> {
   if (topic === "customers") {
     return locale === "vi"
       ? { label: "Email khách hàng", placeholder: "khachhang@congty.vn" }
